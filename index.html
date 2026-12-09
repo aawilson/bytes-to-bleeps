@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bytes to Bleeps</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Bytes to Bleeps</h1>
+      <p class="lede">Hear your bytes the way you would if you picked up the extension while a
+        300 baud Bell 103 modem was sending them.</p>
+    </header>
+
+    <section class="panel">
+      <div class="row between">
+        <label for="input">Bytes to send</label>
+        <div class="seg" role="radiogroup" aria-label="Input format">
+          <label><input type="radio" name="mode" value="text" checked> Text (UTF-8)</label>
+          <label><input type="radio" name="mode" value="hex"> Hex</label>
+        </div>
+      </div>
+      <textarea id="input" rows="4" spellcheck="false">Hello from 1962! This is Bell 103 at 300 baud.</textarea>
+      <p id="info" class="hint"></p>
+    </section>
+
+    <section class="panel grid">
+      <label>Who sends the data
+        <select id="sender">
+          <option value="originate">Originating modem (1070 / 1270 Hz)</option>
+          <option value="answer">Answering modem (2025 / 2225 Hz)</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="handshake" checked> Answer tone and carrier lead-in</label>
+      <label class="check"><input type="checkbox" id="band" checked> Telephone band-limit (300 to 3400 Hz)</label>
+      <label class="check"><input type="checkbox" id="noise" checked> Line hiss</label>
+      <label>Volume
+        <input type="range" id="volume" min="0" max="1" step="0.01" value="0.5">
+      </label>
+    </section>
+
+    <section class="panel">
+      <div class="row">
+        <button id="play" class="primary">Pick up the phone</button>
+        <button id="stop" disabled>Hang up</button>
+        <button id="download">Download WAV</button>
+        <span id="phase" class="phase" aria-live="polite"></span>
+      </div>
+      <canvas id="scope" width="900" height="160" aria-label="Spectrum of the line, 0 to 4 kHz"></canvas>
+      <div id="bytes" class="bytes" aria-label="Bytes being transmitted"></div>
+    </section>
+
+    <footer>
+      <p>Bell 103: originate mark 1270 Hz, space 1070 Hz; answer mark 2225 Hz, space 2025 Hz.
+        Async 8N1 framing (start bit, 8 data bits LSB first, stop bit), 300 bits per second.
+        Both carriers are on the line at once, as they would be on a real call.</p>
+    </footer>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

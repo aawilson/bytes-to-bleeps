@@ -1,0 +1,91 @@
+:root {
+  --bg: #11140f;
+  --panel: #1a1f17;
+  --fg: #d8f5c8;
+  --dim: #87a37a;
+  --accent: #7dff6a;
+  --accent2: #ffb347;
+  --border: #2d3627;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 16px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+
+h1 { margin: 0 0 4px; color: var(--accent); letter-spacing: 0.05em; }
+.lede { margin: 0 0 20px; color: var(--dim); }
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.between { justify-content: space-between; margin-bottom: 8px; }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px 24px;
+  align-items: center;
+}
+.grid > label:not(.check) { display: flex; flex-direction: column; gap: 4px; }
+.check { display: flex; gap: 8px; align-items: center; }
+
+.seg { display: flex; gap: 16px; color: var(--dim); }
+
+textarea, select, button {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+textarea { width: 100%; padding: 10px; resize: vertical; }
+select { padding: 6px; }
+input[type="range"] { accent-color: var(--accent); }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
+
+button { padding: 8px 16px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.4; cursor: default; }
+button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: bold; }
+
+.hint { margin: 6px 0 0; color: var(--dim); font-size: 14px; }
+.hint.error { color: #ff7b7b; }
+
+.phase { color: var(--accent2); margin-left: auto; }
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 160px;
+  margin: 16px 0;
+  background: #0b0d0a;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.bytes { display: flex; flex-wrap: wrap; gap: 4px; max-height: 220px; overflow-y: auto; }
+.bytes span {
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--dim);
+  font-size: 13px;
+}
+.bytes span.sent { color: var(--fg); }
+.bytes span.now { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+
+footer { color: var(--dim); font-size: 13px; }
