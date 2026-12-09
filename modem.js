@@ -125,7 +125,8 @@ function mulberry32(seed) {
  *   band         apply 300-3400 Hz telephone band-limit (default true)
  *   noise        line hiss amplitude (default 0.004, 0 for none)
  *
- * Returns { samples: Float32Array, sampleRate, byteTimes: [{start, end}], dataStart, dataEnd }.
+ * Returns { samples: Float32Array, sampleRate, byteTimes: [{start, end}], dataStart, dataEnd,
+ *           phases: [{start, end, label}] }.
  */
 function renderCall(bytes, opts = {}) {
   const sr = opts.sampleRate ?? 48000;
@@ -198,6 +199,13 @@ function renderCall(bytes, opts = {}) {
     byteTimes,
     dataStart: dataStart / sr,
     dataEnd: dataEnd / sr,
+    phases: [
+      ...(origStart > 0 && sender === "originate" ? [{ start: 0, end: origStart / sr, label: "Answer tone (2225 Hz)" }] : []),
+      ...(origStart > 0 && sender === "answer" ? [{ start: 0, end: origStart / sr, label: "Answering modem carrier (2225 Hz)" }] : []),
+      { start: origStart / sr, end: dataStart / sr, label: "Both carriers up, idling at mark" },
+      { start: dataStart / sr, end: dataEnd / sr, label: `Data from the ${sender === "originate" ? "originating" : "answering"} modem` },
+      { start: dataEnd / sr, end: total / sr, label: "Carrier drop" },
+    ],
   };
 }
 
@@ -218,5 +226,5 @@ function encodeWav(samples, sampleRate) {
   return buf;
 }
 
-globalThis.Bell103Modem = { BELL103, parseInput, frameBytes, telephoneFilter, renderCall, encodeWav };
+globalThis.Bell103Modem = { BELL103, parseInput, frameBytes, telephoneFilter, renderCall, encodeWav, mulberry32 };
 })();

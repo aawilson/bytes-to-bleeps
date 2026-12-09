@@ -1,10 +1,13 @@
 # Bytes to Bleeps
 
 A single-page app that plays what you would hear if you picked up the phone while a
-300 baud Bell 103 modem was transmitting your bytes. Plain browser JavaScript and
+modem was transmitting your bytes: Bell 103 at 300 bit/s, or an approximate V.34 or
+V.90 call. Plain browser JavaScript and
 Web Audio, no framework, no build step.
 
 ## What it simulates
+
+### Bell 103 (accurate)
 
 - **Bell 103 FSK at 300 baud.** Originating modem: mark 1270 Hz, space 1070 Hz.
   Answering modem: mark 2225 Hz, space 2025 Hz. Phase-continuous tones.
@@ -14,8 +17,38 @@ Web Audio, no framework, no build step.
   stay on the line for the whole call, as they would on a real full-duplex link.
 - **Telephone line.** Optional 300 to 3400 Hz band-limit and a little line hiss.
 
+### V.34 (approximate)
+
+- **V.8 start-up.** ANSam (2100 Hz, 15 Hz amplitude modulation, phase reversals every
+  450 ms), CM from the caller on V.21 channel 1 (980/1180 Hz), JM from the answerer on
+  channel 2 (1650/1850 Hz), then CJ.
+- **Phase 2.** INFO0 and INFO1 over 600 bit/s DPSK (1200 Hz caller, 2400 Hz answerer),
+  tones A and B with phase reversals, and L1/L2 line probing (tones every 150 Hz from
+  150 to 3750 Hz), first from the caller and then from the answerer.
+- **Phases 3 and 4.** S, S-bar, PP and scrambled TRN training from each side, then final
+  training in both directions.
+- **Data.** Bytes are scrambled with the V.34 self-synchronizing scramblers and sent as
+  QAM, while the other side sends scrambled ones, so you hear hiss from both.
+
+Simplified: the data uses 256-QAM at 3200 baud on a 1920 Hz carrier (25.6 kbit/s). Real
+V.34 reaches 33.6 kbit/s using shell mapping, trellis coding and precoding, which are not
+simulated. Message contents (CM/JM octets, INFO frames, MP) and segment durations are
+plausible stand-ins, not a real negotiation, and there is no V.42 framing on the data.
+
+### V.90 (approximate)
+
+The same V.8 and phase 2 start-up, then the digital (ISP) modem sends PCM training (Sd,
+S-bar-d, TRN1d) and digital impairment learning (DIL), the analog modem trains in the
+V.34 style, and the bytes go downstream as PCM while the upstream sends V.34-style QAM.
+
+Simplified: each 8 kHz sample carries a sign and one of 64 mu-law magnitudes (56
+kbit/s), with no spectral shaping or robbed-bit handling, and the DIL patterns are
+illustrative rather than the ones the spec defines.
+
+### Common
+
 Input can be UTF-8 text or hex (`48 65 6c`, `0x48,0x65`, `de:ad:be:ef`). You can
-choose which modem sends the data, watch the line spectrum and the byte being sent,
+choose the modem and which side sends the data, watch the line spectrum and the byte being sent,
 and download the call as a WAV file.
 
 ## Live site
@@ -30,8 +63,10 @@ the MIME type it sends for `.js` files.
 
 ## Tests
 
-`modem.js` has no DOM dependencies. The tests render calls and decode them back with
-a Goertzel FSK demodulator to check the bytes really are in the audio.
+`modem.js` (Bell 103) and `fastmodems.js` (V.34, V.90) have no DOM dependencies. The
+tests decode Bell 103 audio with a Goertzel FSK demodulator and V.90 audio by reading
+back the PCM samples, round-trip the scramblers and constellations, and check the
+handshake tones land where they should.
 
 ```sh
 node --test

@@ -1,13 +1,45 @@
 (function () {
 "use strict";
-const { BELL103, parseInput, renderCall, encodeWav } = globalThis.Bell103Modem;
+const { parseInput, renderCall, encodeWav } = globalThis.Bell103Modem;
+const { renderV34Call, renderV90Call } = globalThis.FastModems;
+
+const MODEMS = {
+  bell103: {
+    render: renderCall, secondsPerByte: 10 / 300, rate: "300 bit/s",
+    markers: [[1070, "1070"], [1270, "1270"], [2025, "2025"], [2225, "2225"]],
+    about: "Bell 103: originate mark 1270 Hz, space 1070 Hz; answer mark 2225 Hz, space 2025 Hz. " +
+      "Async 8N1 framing (start bit, 8 data bits LSB first, stop bit) at 300 bit/s. " +
+      "Both carriers are on the line at once, as on a real call.",
+  },
+  v34: {
+    render: renderV34Call, secondsPerByte: 8 / 25600, rate: "25.6 kbit/s",
+    markers: [[1200, "tone B 1200"], [1920, "QAM carrier 1920"], [2100, "ANSam 2100"], [2400, "tone A 2400"]],
+    about: "V.34 (approximate): V.8 start-up (ANSam 2100 Hz, CM/JM/CJ over V.21 FSK), phase 2 " +
+      "INFO0/INFO1 over 600 bit/s DPSK with tones A and B and L1/L2 line probing, phase 3 and 4 " +
+      "training (S, S-bar, PP, TRN), then scrambled QAM data in both directions. Simplified: data is " +
+      "256-QAM at 3200 baud on a 1920 Hz carrier (25.6 kbit/s) without the shell mapping, trellis " +
+      "coding and precoding that real V.34 uses to reach 33.6 kbit/s. Message contents and timings " +
+      "are plausible stand-ins, and there is no V.42 error-correction framing.",
+  },
+  v90: {
+    render: renderV90Call, secondsPerByte: 8 / 56000, rate: "56 kbit/s", fixedSender: true,
+    markers: [[1200, "tone B 1200"], [1920, "QAM carrier 1920"], [2100, "ANSam 2100"], [2400, "tone A 2400"]],
+    about: "V.90 (approximate): the same V.8 and phase 2 start-up as V.34, then the digital (ISP) " +
+      "modem trains with PCM sequences and runs digital impairment learning (DIL), the analog modem " +
+      "trains V.34-style, and data flows downstream as PCM while the upstream sends V.34-style QAM. " +
+      "Simplified: each 8 kHz sample carries a sign and one of 64 mu-law levels (56 kbit/s), with no " +
+      "spectral shaping or robbed-bit handling, and DIL patterns are illustrative. The data always " +
+      "comes from the digital side, so the sender choice does not apply.",
+  },
+};
+const modem = () => MODEMS[els.modem.value];
 
 const $ = (id) => document.getElementById(id);
 const els = {
   input: $("input"), info: $("info"), sender: $("sender"), handshake: $("handshake"),
   band: $("band"), noise: $("noise"), volume: $("volume"), play: $("play"),
   stop: $("stop"), download: $("download"), phase: $("phase"), scope: $("scope"),
-  bytes: $("bytes"),
+  bytes: $("bytes"), modem: $("modem"), about: $("about"),
 };
 
 let ctx = null;
@@ -38,8 +70,10 @@ function options(sampleRate) {
 function updateInfo() {
   try {
     const b = currentBytes();
-    const secs = (b.length * 10) / BELL103.baud;
-    els.info.textContent = `${b.length} byte${b.length === 1 ? "" : "s"}, ${secs.toFixed(2)} s of data at 300 baud.`;
+    const m = modem();
+    const secs = b.length * m.secondsPerByte;
+    const shown = secs < 1 ? `${(secs * 1000).toFixed(1)} ms` : `${secs.toFixed(2)} s`;
+    els.info.textContent = `${b.length} byte${b.length === 1 ? "" : "s"}, ${shown} of data at ${m.rate}.`;
     els.info.classList.remove("error");
     renderByteChips(b);
     return b;
@@ -83,7 +117,7 @@ async function play() {
   ensureAudio();
   await ctx.resume();
 
-  const render = renderCall(bytes, options(ctx.sampleRate));
+  const render = modem().render(bytes, options(ctx.sampleRate));
   const buffer = ctx.createBuffer(1, render.samples.length, render.sampleRate);
   buffer.copyToChannel(render.samples, 0);
 
@@ -93,7 +127,7 @@ async function play() {
   source.onended = () => { if (source && source.buffer === buffer) finish(); };
   const startedAt = ctx.currentTime + 0.05;
   source.start(startedAt);
-  playing = { render, startedAt, handshake: els.handshake.checked };
+  playing = { render, startedAt };
 
   els.play.disabled = true;
   els.stop.disabled = false;
@@ -125,18 +159,8 @@ function tick() {
   if (!playing) return;
   const t = ctx.currentTime - playing.startedAt;
   const { render } = playing;
-  const sender = els.sender.value === "originate" ? "originating" : "answering";
-
-  let phase;
-  if (t < 0) phase = "";
-  else if (t < render.dataStart) {
-    const originStart = render.dataStart - (playing.handshake ? 0.75 : 0.1);
-    phase = playing.handshake && t < originStart
-      ? "Answer tone (2225 Hz)"
-      : "Both carriers up, idling at mark";
-  } else if (t < render.dataEnd) phase = `Data from the ${sender} modem`;
-  else phase = "Carrier drop";
-  els.phase.textContent = phase;
+  const current = render.phases.filter((p) => t >= p.start && t < p.end).pop();
+  els.phase.textContent = current ? current.label : "";
 
   const chips = els.bytes.children;
   for (let i = 0; i < chips.length && i < render.byteTimes.length; i++) {
@@ -168,16 +192,13 @@ function drawSpectrum(an) {
   g.fillStyle = "rgba(125,255,106,0.05)";
   g.fillRect(x(300), 0, x(3400) - x(300), h);
   g.font = `${11 * dpr}px ui-monospace, monospace`;
-  const marks = [
-    [BELL103.originate.space, "1070"], [BELL103.originate.mark, "1270"],
-    [BELL103.answer.space, "2025"], [BELL103.answer.mark, "2225"],
-  ];
-  for (const [hz, label] of marks) {
+  const marks = modem().markers;
+  marks.forEach(([hz, label], i) => {
     g.strokeStyle = "rgba(255,179,71,0.35)";
     g.beginPath(); g.moveTo(x(hz), 0); g.lineTo(x(hz), h); g.stroke();
     g.fillStyle = "rgba(255,179,71,0.8)";
-    g.fillText(label, x(hz) + 3 * dpr, 12 * dpr);
-  }
+    g.fillText(label, x(hz) + 3 * dpr, (12 + 13 * i) * dpr);
+  });
 
   if (!an) return;
   an.getFloatFrequencyData(freqData);
@@ -197,17 +218,26 @@ function drawSpectrum(an) {
 function download() {
   const bytes = updateInfo();
   if (!bytes) return;
-  const render = renderCall(bytes, options(44100));
+  const render = modem().render(bytes, options(44100));
   const vol = Number(els.volume.value) / 0.5; // 0.5 on the slider is unity
   const samples = render.samples.map((s) => s * Math.min(vol, 2));
   const blob = new Blob([encodeWav(samples, render.sampleRate)], { type: "audio/wav" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "bell103.wav";
+  a.download = `${els.modem.value}.wav`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
+function updateModem() {
+  const m = modem();
+  els.sender.disabled = !!m.fixedSender;
+  els.about.textContent = m.about;
+  updateInfo();
+  if (!playing) drawSpectrum(null);
+}
+
+els.modem.addEventListener("change", updateModem);
 els.input.addEventListener("input", updateInfo);
 for (const r of document.querySelectorAll('input[name="mode"]')) r.addEventListener("change", updateInfo);
 els.volume.addEventListener("input", () => { if (gain) gain.gain.value = Number(els.volume.value); });
@@ -216,6 +246,6 @@ els.stop.addEventListener("click", stop);
 els.download.addEventListener("click", download);
 window.addEventListener("resize", () => { if (!playing) drawSpectrum(null); });
 
-updateInfo();
+updateModem();
 drawSpectrum(null);
 })();

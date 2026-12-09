@@ -11,7 +11,7 @@
     <header>
       <h1>Bytes to Bleeps</h1>
       <p class="lede">Hear your bytes the way you would if you picked up the extension while a
-        300 baud Bell 103 modem was sending them.</p>
+        modem was sending them.</p>
     </header>
 
     <section class="panel">
@@ -27,13 +27,20 @@
     </section>
 
     <section class="panel grid">
-      <label>Who sends the data
-        <select id="sender">
-          <option value="originate">Originating modem (1070 / 1270 Hz)</option>
-          <option value="answer">Answering modem (2025 / 2225 Hz)</option>
+      <label>Modem
+        <select id="modem">
+          <option value="bell103">Bell 103, 300 bit/s</option>
+          <option value="v34">V.34, 33.6k class (approximate)</option>
+          <option value="v90">V.90, 56k (approximate)</option>
         </select>
       </label>
-      <label class="check"><input type="checkbox" id="handshake" checked> Answer tone and carrier lead-in</label>
+      <label>Who sends the data
+        <select id="sender">
+          <option value="originate">Calling (originating) modem</option>
+          <option value="answer">Answering modem</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="handshake" checked> Handshake before the data</label>
       <label class="check"><input type="checkbox" id="band" checked> Telephone band-limit (300 to 3400 Hz)</label>
       <label class="check"><input type="checkbox" id="noise" checked> Line hiss</label>
       <label>Volume
@@ -53,12 +60,11 @@
     </section>
 
     <footer>
-      <p>Bell 103: originate mark 1270 Hz, space 1070 Hz; answer mark 2225 Hz, space 2025 Hz.
-        Async 8N1 framing (start bit, 8 data bits LSB first, stop bit), 300 bits per second.
-        Both carriers are on the line at once, as they would be on a real call.</p>
+      <p id="about"></p>
     </footer>
   </main>
   <script src="modem.js"></script>
+  <script src="fastmodems.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
