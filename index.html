@@ -3,9 +3,61 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bytes to Bleeps</title>
+  <title>Bytes to Bleeps: hear your bytes as a dial-up modem call</title>
+  <meta name="description" content="Type text or hex and hear it as a modem call on the phone line: Bell 103 at 300 bit/s, or approximate V.34 and V.90 handshakes and data. Runs in your browser with Web Audio, and exports WAV.">
+  <meta name="keywords" content="modem sound, dial-up, Bell 103, V.34, V.90, FSK, QAM, Web Audio, modem handshake, retro computing">
+  <meta name="author" content="aawilson">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://aawilson.github.io/bytes-to-bleeps/">
+  <meta name="theme-color" content="#11140f">
+  <meta name="color-scheme" content="dark">
+  <meta name="application-name" content="Bytes to Bleeps">
+  <meta name="apple-mobile-web-app-title" content="Bytes to Bleeps">
+
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Bytes to Bleeps">
+  <meta property="og:title" content="Bytes to Bleeps: hear your bytes as a dial-up modem call">
+  <meta property="og:description" content="Type text or hex and hear it as a modem call on the phone line: Bell 103 at 300 bit/s, or approximate V.34 and V.90 handshakes and data. Runs in your browser with Web Audio, and exports WAV.">
+  <meta property="og:url" content="https://aawilson.github.io/bytes-to-bleeps/">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:image" content="https://aawilson.github.io/bytes-to-bleeps/icons/social-preview.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A stylized modem with a speech bubble full of waveform, next to the title Bytes to Bleeps and the modem standards Bell 103, V.34 and V.90.">
+
+  <!-- Twitter / X -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Bytes to Bleeps: hear your bytes as a dial-up modem call">
+  <meta name="twitter:description" content="Type text or hex and hear it as a modem call on the phone line: Bell 103 at 300 bit/s, or approximate V.34 and V.90 handshakes and data. Runs in your browser with Web Audio, and exports WAV.">
+  <meta name="twitter:image" content="https://aawilson.github.io/bytes-to-bleeps/icons/social-preview.png">
+  <meta name="twitter:image:alt" content="A stylized modem with a speech bubble full of waveform, next to the title Bytes to Bleeps.">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Bytes to Bleeps",
+    "url": "https://aawilson.github.io/bytes-to-bleeps/",
+    "description": "Type text or hex and hear it as a modem call on the phone line: Bell 103 at 300 bit/s, or approximate V.34 and V.90 handshakes and data. Runs in your browser with Web Audio, and exports WAV.",
+    "image": "https://aawilson.github.io/bytes-to-bleeps/icons/social-preview.png",
+    "applicationCategory": "MultimediaApplication",
+    "operatingSystem": "Any (modern web browser)",
+    "browserRequirements": "Requires JavaScript and the Web Audio API.",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "author": { "@type": "Person", "name": "aawilson", "url": "https://github.com/aawilson" },
+    "codeRepository": "https://github.com/aawilson/bytes-to-bleeps",
+    "featureList": ["Bell 103 300 bit/s FSK", "Approximate V.34 handshake and QAM data", "Approximate V.90 PCM data", "Telephone band-limit and line hiss", "WAV export"]
+  }
+  </script>
+
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
