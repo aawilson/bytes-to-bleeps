@@ -18,6 +18,10 @@ Input can be UTF-8 text or hex (`48 65 6c`, `0x48,0x65`, `de:ad:be:ef`). You can
 choose which modem sends the data, watch the line spectrum and the byte being sent,
 and download the call as a WAV file.
 
+## Live site
+
+https://aawilson.github.io/bytes-to-bleeps/ (GitHub Pages, deployed from the root of `main`).
+
 ## Run it
 
 Open `index.html` directly in a browser (double-click it). No server is needed: the
