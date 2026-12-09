@@ -51,7 +51,26 @@ illustrative rather than the ones the spec defines.
 
 Input can be UTF-8 text or hex (`48 65 6c`, `0x48,0x65`, `de:ad:be:ef`). You can
 choose the modem and which side sends the data, watch the line spectrum and the byte being sent,
-and download the call as a WAV file.
+and download the call as a WAV file (at the rendered level; the volume slider only
+affects playback).
+
+## Decoding
+
+The page can also go the other way: drop in a WAV file and it shows the bytes it
+decodes, as text and as a hex dump.
+
+- **Bell 103** works on any recording, from either modem, at any sample rate. It
+  looks for both channels' carriers, demodulates each with a non-coherent FSK
+  detector, and runs a software UART (8N1) on the result. Full-duplex recordings show
+  both directions.
+- **V.34 and V.90** decode only unedited WAVs downloaded from this page. Someone
+  listening in on a V.34 call hears both modems in the same band, and real modems pull
+  them apart with echo cancellation, using their own transmit signal. The decoder does
+  the same thing: it re-renders everything except the data stream (handshake, the
+  other side's idle signal and the hiss), subtracts it, and then solves for the data
+  symbols by least squares through the known channel. V.90 decodes reliably only with
+  the band-limit off, because its high-pass filter removes low frequencies that this
+  simplified PCM signal depends on. Real V.90 shapes its spectrum to avoid them.
 
 ## Live site
 
@@ -65,10 +84,11 @@ the MIME type it sends for `.js` files.
 
 ## Tests
 
-`modem.js` (Bell 103) and `fastmodems.js` (V.34, V.90) have no DOM dependencies. The
-tests decode Bell 103 audio with a Goertzel FSK demodulator and V.90 audio by reading
-back the PCM samples, round-trip the scramblers and constellations, and check the
-handshake tones land where they should.
+`modem.js` (Bell 103), `fastmodems.js` (V.34, V.90) and `decoder.js` have no DOM
+dependencies. The tests decode Bell 103 audio (including resampled, noisy, off-speed
+audio), decode V.34 and V.90 from exported WAVs, parse several WAV encodings,
+round-trip the scramblers and constellations, and check the handshake tones land
+where they should.
 
 ```sh
 node --test

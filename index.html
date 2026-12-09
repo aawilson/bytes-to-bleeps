@@ -113,12 +113,34 @@
       <div id="bytes" class="bytes" aria-label="Bytes being transmitted"></div>
     </section>
 
+    <section class="panel" id="decoder">
+      <h2>Decode a WAV</h2>
+      <p class="hint">Drop a WAV file here or choose one, and see the bytes in it. Bell 103 works on any
+        recording, from either modem. V.34 and V.90 decode only unedited WAVs downloaded from this page,
+        and V.90 only reliably with the band-limit off.</p>
+      <div class="row">
+        <input type="file" id="decodeFile" accept=".wav,audio/wav,audio/x-wav,audio/*">
+        <label>Modem
+          <select id="decodeMode">
+            <option value="auto">Auto-detect</option>
+            <option value="bell103">Bell 103</option>
+            <option value="v34">V.34 (this app's output)</option>
+            <option value="v90">V.90 (this app's output)</option>
+          </select>
+        </label>
+        <button id="decodeLast">Decode the call above</button>
+      </div>
+      <p id="decodeStatus" class="hint" aria-live="polite"></p>
+      <div id="decodeResults"></div>
+    </section>
+
     <footer>
       <p id="about"></p>
     </footer>
   </main>
   <script src="modem.js"></script>
   <script src="fastmodems.js"></script>
+  <script src="decoder.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -218,10 +218,10 @@ function drawSpectrum(an) {
 function download() {
   const bytes = updateInfo();
   if (!bytes) return;
+  // Exported at the rendered level (the volume slider only affects playback), so the
+  // file never clips and the decoder below can read it back.
   const render = modem().render(bytes, options(44100));
-  const vol = Number(els.volume.value) / 0.5; // 0.5 on the slider is unity
-  const samples = render.samples.map((s) => s * Math.min(vol, 2));
-  const blob = new Blob([encodeWav(samples, render.sampleRate)], { type: "audio/wav" });
+  const blob = new Blob([encodeWav(render.samples, render.sampleRate)], { type: "audio/wav" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `${els.modem.value}.wav`;
@@ -248,4 +248,105 @@ window.addEventListener("resize", () => { if (!playing) drawSpectrum(null); });
 
 updateModem();
 drawSpectrum(null);
+
+// ---------- decoder panel ----------
+
+const dec = {
+  file: $("decodeFile"), mode: $("decodeMode"), last: $("decodeLast"), drop: $("decoder"),
+  status: $("decodeStatus"), results: $("decodeResults"),
+};
+
+function hexDump(bytes) {
+  const lines = [];
+  for (let o = 0; o < bytes.length; o += 16) {
+    const row = Array.from(bytes.subarray(o, o + 16));
+    const hex = row.map((b) => b.toString(16).padStart(2, "0")).join(" ").padEnd(47, " ");
+    const asc = row.map((b) => (b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : ".")).join("");
+    lines.push(`${o.toString(16).padStart(6, "0")}  ${hex}  ${asc}`);
+  }
+  return lines.join("\n");
+}
+
+function showDecode(out, source) {
+  const head = `${source}: ${out.duration.toFixed(2)} s at ${out.sampleRate} Hz.`;
+  dec.status.textContent = out.error ? `${head} ${out.error}` : head;
+  dec.status.classList.toggle("error", !!out.error && !out.results.length);
+  const frag = document.createDocumentFragment();
+  for (const r of out.results) {
+    const box = document.createElement("div");
+    box.className = "result";
+    const h = document.createElement("h3");
+    h.textContent = r.label;
+    const notes = document.createElement("p");
+    notes.className = "hint";
+    notes.textContent = r.notes;
+    box.append(h, notes);
+    if (r.bytes.length) {
+      for (const [title, body] of [["Text (UTF-8)", r.text], ["Hex", hexDump(r.bytes)]]) {
+        const label = document.createElement("div");
+        label.className = "label";
+        label.textContent = title;
+        const pre = document.createElement("pre");
+        if (title === "Hex") pre.className = "hex";
+        pre.textContent = body;
+        box.append(label, pre);
+      }
+    }
+    frag.append(box);
+  }
+  dec.results.replaceChildren(frag);
+}
+
+function runDecode(samples, sampleRate, source) {
+  dec.status.classList.remove("error");
+  dec.status.textContent = `Decoding ${source}…`;
+  dec.results.replaceChildren();
+  // Let the status paint before the (synchronous) decode runs.
+  setTimeout(() => {
+    try {
+      showDecode(globalThis.ModemDecoder.decode(samples, sampleRate, dec.mode.value), source);
+    } catch (e) {
+      dec.status.textContent = `Couldn't decode ${source}: ${e.message}`;
+      dec.status.classList.add("error");
+    }
+  }, 30);
+}
+
+async function decodeFile(file) {
+  if (!file) return;
+  const buf = await file.arrayBuffer();
+  let wav;
+  try {
+    wav = globalThis.ModemDecoder.parseWav(buf);
+  } catch (e) {
+    // Not a PCM WAV: let the browser decode it (resampled, so only Bell 103 will work).
+    try {
+      ensureAudio();
+      const ab = await ctx.decodeAudioData(buf.slice(0));
+      wav = { samples: ab.getChannelData(0), sampleRate: ab.sampleRate };
+    } catch {
+      dec.status.textContent = `${file.name}: ${e.message}`;
+      dec.status.classList.add("error");
+      return;
+    }
+  }
+  runDecode(wav.samples, wav.sampleRate, file.name);
+}
+
+dec.file.addEventListener("change", () => decodeFile(dec.file.files[0]));
+dec.drop.addEventListener("dragover", (e) => { e.preventDefault(); dec.drop.classList.add("dragging"); });
+dec.drop.addEventListener("dragleave", () => dec.drop.classList.remove("dragging"));
+dec.drop.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dec.drop.classList.remove("dragging");
+  decodeFile(e.dataTransfer.files[0]);
+});
+dec.last.addEventListener("click", () => {
+  const bytes = updateInfo();
+  if (!bytes) return;
+  // Same path as Download WAV, then read back through the WAV parser.
+  const render = modem().render(bytes, options(44100));
+  const wav = globalThis.ModemDecoder.parseWav(encodeWav(render.samples, render.sampleRate));
+  runDecode(wav.samples, wav.sampleRate, "the call above");
+});
 })();

@@ -97,7 +97,7 @@ function qpskMap(bits) {
 
 // mu-law magnitudes (16-bit scale) for codes 0..127.
 const MULAW = Array.from({ length: 128 }, (_, c) => ((((c & 15) << 3) + 0x84) << (c >> 4)) - 0x84);
-// V.90 stand-in constellation: sign + 64 magnitudes from mu-law segments 3..6.
+// V.90 stand-in constellation: 64 magnitudes from mu-law segments 3..6, plus a sign.
 const PCM_POINTS = MULAW.slice(48, 112).map((m) => m / 32768);
 
 function pcmMap(bits) {
@@ -110,19 +110,70 @@ function pcmMap(bits) {
   return out;
 }
 
+function nearestPcmPoint(mag) {
+  let best = 0;
+  for (let i = 1; i < PCM_POINTS.length; i++) if (Math.abs(PCM_POINTS[i] - mag) < Math.abs(PCM_POINTS[best] - mag)) best = i;
+  return best;
+}
+
 function pcmDemap(levels) {
   const bits = [];
   for (const v of levels) {
-    const mag = Math.abs(v);
-    let best = 0, bestErr = Infinity;
-    for (let i = 0; i < PCM_POINTS.length; i++) {
-      const e = Math.abs(PCM_POINTS[i] - mag);
-      if (e < bestErr) { bestErr = e; best = i; }
-    }
+    const idx = nearestPcmPoint(Math.abs(v));
     bits.push(v >= 0 ? 1 : 0);
-    for (let b = 0; b < 6; b++) bits.push((best >> b) & 1);
+    for (let b = 0; b < 6; b++) bits.push((idx >> b) & 1);
   }
   return bits;
+}
+
+// ---------- pulse shapes (shared with the decoder) ----------
+
+const QAM_SHAPE = { alpha: 0.25, span: 6 };
+const PCM_SPAN = 8;
+
+function raisedCosine(x, alpha) {
+  if (Math.abs(x) < 1e-9) return 1;
+  const d = 1 - (2 * alpha * x) ** 2;
+  const sinc = Math.sin(Math.PI * x) / (Math.PI * x);
+  return Math.abs(d) < 1e-9 ? (Math.PI / 4) * sinc : (sinc * Math.cos(Math.PI * alpha * x)) / d;
+}
+
+// Sample range [n0, n1) touched by QAM symbol k of a stream starting at sample s0.
+function qamPulseRange(sr, s0, k, baud = V34.baud) {
+  const T = 1 / baud, tc = (k + 0.5) * T, span = QAM_SHAPE.span;
+  return [s0 + Math.floor((tc - span * T) * sr), s0 + Math.ceil((tc + span * T) * sr)];
+}
+
+// Add symbol k (in-phase a, quadrature b) of a QAM stream starting at sample s0.
+// `out` may be a window: pass offset = the absolute sample index of out[0].
+function addQamPulse(out, sr, s0, k, a, b, { baud = V34.baud, fc = V34.carrier } = {}, offset = 0) {
+  const T = 1 / baud, tc = (k + 0.5) * T;
+  const [r0, r1] = qamPulseRange(sr, s0, k, baud);
+  const n0 = Math.max(offset, r0), n1 = Math.min(offset + out.length, r1);
+  for (let n = n0; n < n1; n++) {
+    const t = (n - s0) / sr;
+    const p = raisedCosine((t - tc) / T, QAM_SHAPE.alpha);
+    const w = TAU * fc * t;
+    out[n - offset] += p * (a * Math.cos(w) - b * Math.sin(w));
+  }
+}
+
+function pcmPulseRange(sr, s0, k) {
+  const r = V90.pcmRate;
+  return [s0 + Math.floor(((k - PCM_SPAN) * sr) / r), s0 + Math.ceil(((k + PCM_SPAN) * sr) / r)];
+}
+
+// Windowed-sinc interpolation of one 8 kHz sample; passes exactly through each sample.
+function addPcmPulse(out, sr, s0, k, v, offset = 0) {
+  const r = V90.pcmRate;
+  const [r0, r1] = pcmPulseRange(sr, s0, k);
+  const n0 = Math.max(offset, r0), n1 = Math.min(offset + out.length, r1);
+  for (let n = n0; n < n1; n++) {
+    const x = ((n - s0) * r) / sr - k;
+    if (Math.abs(x) >= PCM_SPAN) continue;
+    const sinc = Math.abs(x) < 1e-9 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x);
+    out[n - offset] += v * sinc * (0.5 + 0.5 * Math.cos((Math.PI * x) / PCM_SPAN));
+  }
 }
 
 // ---------- signal generators (all mix into one buffer) ----------
@@ -196,49 +247,28 @@ class Line {
   }
 
   // Passband QAM with raised-cosine pulses. syms: [[I, Q], ...]. Returns end time.
-  qam(t0, syms, amp, { baud = V34.baud, fc = V34.carrier, alpha = 0.25, span = 6 } = {}) {
-    const sr = this.sr, T = 1 / baud;
-    const rc = (x) => {
-      if (Math.abs(x) < 1e-9) return 1;
-      const d = 1 - (2 * alpha * x) ** 2;
-      const sinc = Math.sin(Math.PI * x) / (Math.PI * x);
-      return Math.abs(d) < 1e-9 ? (Math.PI / 4) * sinc : (sinc * Math.cos(Math.PI * alpha * x)) / d;
-    };
+  qam(t0, syms, amp, opts = {}) {
     const s0 = this.idx(t0);
     for (let k = 0; k < syms.length; k++) {
-      const tc = (k + 0.5) * T;
       const [I, Q] = syms[k];
-      const n0 = Math.max(0, s0 + Math.floor((tc - span * T) * sr));
-      const n1 = Math.min(this.out.length, s0 + Math.ceil((tc + span * T) * sr));
-      for (let n = n0; n < n1; n++) {
-        const t = (n - s0) / sr;
-        const p = rc((t - tc) / T);
-        const w = TAU * fc * t;
-        this.out[n] += amp * p * (I * Math.cos(w) - Q * Math.sin(w));
-      }
+      addQamPulse(this.out, this.sr, s0, k, amp * I, amp * Q, opts);
     }
-    return t0 + syms.length * T;
+    return t0 + syms.length / (opts.baud ?? V34.baud);
   }
 
   // PCM samples at 8 kHz, as a digital line card's codec would put them on the loop.
-  // Windowed-sinc interpolation passes exactly through each sample.
-  pcm(t0, levels, amp, span = 8) {
-    const sr = this.sr, r = V90.pcmRate, s0 = this.idx(t0);
+  pcm(t0, levels, amp) {
+    const s0 = this.idx(t0);
     for (let k = 0; k < levels.length; k++) {
-      const v = amp * levels[k];
-      if (v === 0) continue;
-      const n0 = Math.max(0, s0 + Math.floor(((k - span) * sr) / r));
-      const n1 = Math.min(this.out.length, s0 + Math.ceil(((k + span) * sr) / r));
-      for (let n = n0; n < n1; n++) {
-        const x = ((n - s0) * r) / sr - k;
-        if (Math.abs(x) >= span) continue;
-        const sinc = Math.abs(x) < 1e-9 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x);
-        this.out[n] += v * sinc * (0.5 + 0.5 * Math.cos((Math.PI * x) / span));
-      }
+      if (levels[k] !== 0) addPcmPulse(this.out, this.sr, s0, k, amp * levels[k]);
     }
-    return t0 + levels.length / r;
+    return t0 + levels.length / V90.pcmRate;
   }
 }
+
+// Levels as heard on the caller's extension: our own modem is louder.
+const LEVELS = { CALL: 0.22, ANS: 0.16, PCM: 0.16 * 1.6 };
+const TRAIL_SEC = 0.6, HANGUP_TAIL = 0.1;
 
 // ---------- canned sequences ----------
 
@@ -292,13 +322,16 @@ function renderFastCall(kind, bytes, opts = {}) {
   const handshake = opts.handshake ?? true;
   const band = opts.band ?? true;
   const noise = opts.noise ?? 0.004;
-  const trailSec = opts.trailSec ?? 0.6;
+  const trailSec = opts.trailSec ?? TRAIL_SEC;
+  // For the decoder: omitSender leaves out the data-carrying stream; planOnly
+  // returns just the timeline without synthesizing anything.
+  const omitSender = opts.omitSender ?? false;
   const upstream = opts.upstream ?? true; // the other direction's idle signal during data
   const v90 = kind === "v90";
   const sender = v90 ? "answer" : (opts.sender ?? "originate");
 
   // Levels as heard on the caller's extension: our own modem is louder.
-  const CALL = 0.22, ANS = 0.16;
+  const { CALL, ANS, PCM } = LEVELS;
 
   // Data duration.
   const dataBits = bytesToBits(bytes);
@@ -371,8 +404,8 @@ function renderFastCall(kind, bytes, opts = {}) {
       const dilStart = p3 + pcmTrain.length / V90.pcmRate;
       const dilEnd = dilStart + dil.length / V90.pcmRate;
       plan.push((L) => {
-        L.pcm(p3, pcmTrain, ANS * 1.6);
-        L.pcm(dilStart, dil, ANS * 1.6);
+        L.pcm(p3, pcmTrain, PCM);
+        L.pcm(dilStart, dil, PCM);
         const a = dilEnd + 0.05;
         L.qam(a, [...sSeq(128, false), ...sSeq(16, true), ...ppSeq(288), ...trnSeq(symsFor(0.4), TAP_CALL, 3)], CALL);
       });
@@ -399,7 +432,7 @@ function renderFastCall(kind, bytes, opts = {}) {
       L.qam(p4, trnSeq(symsFor(p4len), TAP_CALL, 4), CALL);
       if (v90) {
         const rnd = mulberry32(0x7d2);
-        L.pcm(p4, Array.from({ length: p4len * V90.pcmRate }, () => (rnd() < 0.5 ? -1 : 1) * PCM_POINTS[36]), ANS * 1.6);
+        L.pcm(p4, Array.from({ length: p4len * V90.pcmRate }, () => (rnd() < 0.5 ? -1 : 1) * PCM_POINTS[36]), PCM);
       } else {
         L.qam(p4, trnSeq(symsFor(p4len), TAP_ANSWER, 5), ANS);
       }
@@ -412,6 +445,7 @@ function renderFastCall(kind, bytes, opts = {}) {
 
   // Data.
   const dataStart = t, dataEnd = dataStart + dataSec, end = dataEnd + trailSec;
+  if (opts.planOnly) return { dataStart, dataEnd, end, sampleRate: sr };
   const senderAmp = sender === "originate" ? CALL : ANS;
   const senderTap = sender === "originate" ? TAP_CALL : TAP_ANSWER;
   const otherTap = sender === "originate" ? TAP_ANSWER : TAP_CALL;
@@ -421,12 +455,12 @@ function renderFastCall(kind, bytes, opts = {}) {
       // Downstream PCM carrying the bytes, then scrambled ones while idle.
       const trailBits = Math.round(trailSec * V90.pcmRate) * V90.bitsPerSample;
       const bits = scramble([...dataBits, ...ones(trailBits)], TAP_ANSWER);
-      L.pcm(dataStart, pcmMap(bits), ANS * 1.6);
+      if (!omitSender) L.pcm(dataStart, pcmMap(bits), PCM);
       if (upstream) L.qam(dataStart, trnSeq(symsFor(end - dataStart), TAP_CALL, 6), CALL);
     } else {
       const trailBits = symsFor(trailSec) * V34.bitsPerSymbol;
       const bits = scramble([...dataBits, ...ones(trailBits)], senderTap);
-      L.qam(dataStart, qam256Map(bits), senderAmp);
+      if (!omitSender) L.qam(dataStart, qam256Map(bits), senderAmp);
       if (upstream) L.qam(dataStart, qam256Map(scramble(ones(symsFor(end - dataStart) * 8), otherTap)), otherAmp);
     }
   });
@@ -434,7 +468,7 @@ function renderFastCall(kind, bytes, opts = {}) {
   phases.push({ start: dataStart, end: dataEnd, label: `Data from ${who}` });
   phases.push({ start: dataEnd, end, label: "Idle: scrambled ones in both directions" });
 
-  const L = new Line(end + 0.1, sr);
+  const L = new Line(end + HANGUP_TAIL, sr);
   for (const step of plan) step(L);
   const out = L.out;
   // Fade everything out at hang-up.
@@ -457,6 +491,8 @@ globalThis.FastModems = {
   renderV34Call: (bytes, opts) => renderFastCall("v34", bytes, opts),
   renderV90Call: (bytes, opts) => renderFastCall("v90", bytes, opts),
   // Exposed for tests.
-  internals: { scramble, descramble, TAP_CALL, TAP_ANSWER, qam256Map, qam256Demap, pcmMap, pcmDemap, bytesToBits, bitsToBytes, PCM_POINTS },
+  LEVELS, TRAIL_SEC, HANGUP_TAIL,
+  pulses: { addQamPulse, qamPulseRange, addPcmPulse, pcmPulseRange },
+  internals: { scramble, descramble, TAP_CALL, TAP_ANSWER, qam256Map, qam256Demap, pcmMap, pcmDemap, nearestPcmPoint, bytesToBits, bitsToBytes, PCM_POINTS },
 };
 })();

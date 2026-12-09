@@ -37,7 +37,7 @@ test("V.90 bytes are recoverable from the PCM audio", () => {
   const r = renderV90Call(msg, { sampleRate: sr, handshake: false, band: false, noise: 0, upstream: false });
   const s0 = Math.round(r.dataStart * sr), step = sr / V90.pcmRate;
   const nSamples = Math.ceil((msg.length * 8) / 7);
-  const levels = Array.from({ length: nSamples }, (_, k) => r.samples[s0 + k * step] / (0.16 * 1.6));
+  const levels = Array.from({ length: nSamples }, (_, k) => r.samples[s0 + k * step] / globalThis.FastModems.LEVELS.PCM);
   const bits = I.descramble(I.pcmDemap(levels), I.TAP_ANSWER);
   assert.deepEqual(I.bitsToBytes(bits.slice(0, msg.length * 8)), msg);
 });
