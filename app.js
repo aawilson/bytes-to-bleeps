@@ -1,4 +1,6 @@
-import { BELL103, parseInput, renderCall, encodeWav } from "./modem.js";
+(function () {
+"use strict";
+const { BELL103, parseInput, renderCall, encodeWav } = globalThis.Bell103Modem;
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -216,3 +218,4 @@ window.addEventListener("resize", () => { if (!playing) drawSpectrum(null); });
 
 updateInfo();
 drawSpectrum(null);
+})();

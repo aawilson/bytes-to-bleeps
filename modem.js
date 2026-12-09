@@ -1,7 +1,11 @@
 // Bell 103 (300 baud FSK) signal synthesis.
 // Pure functions, no DOM or Web Audio, so it runs in browsers and in Node for tests.
+// Classic script (no ES modules) so the page works from file:// and any static server.
+// Exposes globalThis.Bell103Modem; Node tests import it for that side effect.
+(function () {
+"use strict";
 
-export const BELL103 = {
+const BELL103 = {
   baud: 300,
   originate: { mark: 1270, space: 1070 },
   answer: { mark: 2225, space: 2025 },
@@ -10,7 +14,7 @@ export const BELL103 = {
 // Parse the user's input into bytes.
 //   mode "text": UTF-8 encode the string.
 //   mode "hex":  accepts "48 65 6c", "48656c", "0x48,0x65", etc.
-export function parseInput(str, mode) {
+function parseInput(str, mode) {
   if (mode === "hex") {
     const cleaned = str.replace(/0x/gi, "").replace(/[\s,;:\-]/g, "");
     const bad = cleaned.match(/[^0-9a-f]/i);
@@ -28,7 +32,7 @@ export function parseInput(str, mode) {
 }
 
 // Async 8N1 framing: start bit (0), 8 data bits LSB first, stop bit (1).
-export function frameBytes(bytes) {
+function frameBytes(bytes) {
   const bits = [];
   for (const b of bytes) {
     bits.push(0);
@@ -86,7 +90,7 @@ function applyBiquad(buf, c) {
 }
 
 // 4th-order Butterworth-ish band-pass, roughly 300-3400 Hz.
-export function telephoneFilter(buf, sr) {
+function telephoneFilter(buf, sr) {
   const qs = [0.5412, 1.3066];
   for (const q of qs) applyBiquad(buf, biquad("highpass", 300, q, sr));
   for (const q of qs) applyBiquad(buf, biquad("lowpass", 3400, q, sr));
@@ -123,7 +127,7 @@ function mulberry32(seed) {
  *
  * Returns { samples: Float32Array, sampleRate, byteTimes: [{start, end}], dataStart, dataEnd }.
  */
-export function renderCall(bytes, opts = {}) {
+function renderCall(bytes, opts = {}) {
   const sr = opts.sampleRate ?? 48000;
   const sender = opts.sender ?? "originate";
   const handshake = opts.handshake ?? true;
@@ -198,7 +202,7 @@ export function renderCall(bytes, opts = {}) {
 }
 
 // 16-bit mono PCM WAV.
-export function encodeWav(samples, sampleRate) {
+function encodeWav(samples, sampleRate) {
   const buf = new ArrayBuffer(44 + samples.length * 2);
   const v = new DataView(buf);
   const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
@@ -213,3 +217,6 @@ export function encodeWav(samples, sampleRate) {
   }
   return buf;
 }
+
+globalThis.Bell103Modem = { BELL103, parseInput, frameBytes, telephoneFilter, renderCall, encodeWav };
+})();

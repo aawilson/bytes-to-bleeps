@@ -4,7 +4,8 @@
 // telephone filter and noise applied.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BELL103, parseInput, frameBytes, renderCall, encodeWav } from "../modem.js";
+import "../modem.js";
+const { BELL103, parseInput, frameBytes, renderCall, encodeWav } = globalThis.Bell103Modem;
 
 function goertzelPower(x, start, n, freq, sr) {
   const k = (2 * Math.PI * freq) / sr;

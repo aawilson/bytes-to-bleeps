@@ -20,12 +20,9 @@ and download the call as a WAV file.
 
 ## Run it
 
-ES modules need to be served over HTTP, so open it through any static server:
-
-```sh
-python3 -m http.server 8000
-# then open http://localhost:8000
-```
+Open `index.html` directly in a browser (double-click it). No server is needed: the
+page uses plain classic scripts, so it also works from any static server regardless of
+the MIME type it sends for `.js` files.
 
 ## Tests
 
