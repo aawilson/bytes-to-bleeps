@@ -1,5 +1,7 @@
 # Bytes to Bleeps
 
+<img src="icons/icon.svg" alt="Stylized modem with a speech bubble" width="128">
+
 A single-page app that plays what you would hear if you picked up the phone while a
 modem was transmitting your bytes: Bell 103 at 300 bit/s, or an approximate V.34 or
 V.90 call. Plain browser JavaScript and
